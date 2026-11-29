@@ -3,6 +3,8 @@ using System.Text.Json;
 using Brickwork.Composition;
 using Brickwork.Core.Editing;
 using Brickwork.Core.Models;
+using Brickwork.Exporters;
+using Brickwork.Exporters.Foundry;
 using Brickwork.Exporters.Uvtt;
 using Brickwork.Inkarnate;
 using Xunit;
@@ -137,17 +139,115 @@ public class LightImportExportTests
     [Fact]
     public void Memento_RestoresLightChanges()
     {
-        var map = new MapDocument { Lights = [new LightSource { EntityId = 1, DimRadius = 8 }] };
+        var map = new MapDocument
+        {
+            Lights =
+            [
+                new LightSource
+                {
+                    EntityId = 1,
+                    DimRadius = 8,
+                    FoundryPayloadJson = """{"_id":"abc"}""",
+                },
+            ],
+        };
         var before = DocumentContentMemento.Capture(map);
 
         map.Lights[0].DimRadius = 3;
         map.Lights[0].IsActive = false;
+        map.Lights[0].FoundryPayloadJson = """{"_id":"changed"}""";
         Assert.False(before.ContentEquals(DocumentContentMemento.Capture(map)));
 
         before.RestoreTo(map);
 
         Assert.Equal(8, map.Lights[0].DimRadius);
         Assert.True(map.Lights[0].IsActive);
+        Assert.Equal("""{"_id":"abc"}""", map.Lights[0].FoundryPayloadJson);
+    }
+
+    [Fact]
+    public async Task FoundryExport_MergesOwnedFieldsOntoPayload()
+    {
+        const string sceneJson = """
+            {
+              "name": "Preserve",
+              "width": 1000,
+              "height": 1000,
+              "padding": 0,
+              "grid": { "size": 100, "distance": 5 },
+              "walls": [],
+              "regions": [],
+              "lights": [
+                {
+                  "_id": "keepMe",
+                  "name": "Sconce",
+                  "x": 150,
+                  "y": 200,
+                  "walls": false,
+                  "vision": true,
+                  "hidden": false,
+                  "elevation": 12,
+                  "rotation": 45,
+                  "config": {
+                    "bright": 20,
+                    "dim": 40,
+                    "color": "#ffb15c",
+                    "angle": 180,
+                    "alpha": 0.7,
+                    "animation": { "type": "sunburst", "speed": 2, "intensity": 8, "reverse": true }
+                  },
+                  "flags": { "module": { "custom": true } }
+                }
+              ]
+            }
+            """;
+
+        var map = FoundrySceneMapper.MapFromJson(sceneJson);
+        var light = Assert.Single(map.Lights);
+        light.Position = new MapPoint(300, 400);
+        light.Color = "#112233";
+        light.BrightRadius = 1;
+        light.DimRadius = 2;
+
+        await using var output = new MemoryStream();
+        await new FoundryExporter().ExportAsync(map, output);
+
+        output.Position = 0;
+        using var document = await JsonDocument.ParseAsync(output);
+        var exported = Assert.Single(document.RootElement.GetProperty("lights").EnumerateArray());
+
+        Assert.Equal("keepMe", exported.GetProperty("_id").GetString());
+        Assert.Equal(300, exported.GetProperty("x").GetInt32());
+        Assert.Equal(400, exported.GetProperty("y").GetInt32());
+        Assert.False(exported.GetProperty("walls").GetBoolean());
+        Assert.True(exported.GetProperty("vision").GetBoolean());
+        Assert.Equal(12, exported.GetProperty("elevation").GetDouble());
+        Assert.Equal(45, exported.GetProperty("rotation").GetDouble());
+        Assert.True(exported.GetProperty("flags").GetProperty("module").GetProperty("custom").GetBoolean());
+
+        var config = exported.GetProperty("config");
+        Assert.Equal(5, config.GetProperty("bright").GetDouble());
+        Assert.Equal(10, config.GetProperty("dim").GetDouble());
+        Assert.Equal("#112233", config.GetProperty("color").GetString());
+        Assert.Equal(180, config.GetProperty("angle").GetDouble());
+        Assert.Equal(0.7, config.GetProperty("alpha").GetDouble());
+
+        var animation = config.GetProperty("animation");
+        Assert.Equal("sunburst", animation.GetProperty("type").GetString());
+        Assert.True(animation.GetProperty("reverse").GetBoolean());
+    }
+
+    [Fact]
+    public void FromFoundryType_MapsKnownAndUnknown()
+    {
+        Assert.Equal(LightAnimation.Torch, LightAnimations.FromFoundryType("torch"));
+        Assert.Equal(LightAnimation.Flicker, LightAnimations.FromFoundryType("flame"));
+        Assert.Equal(LightAnimation.Pulse, LightAnimations.FromFoundryType("pulse"));
+        Assert.Equal(LightAnimation.None, LightAnimations.FromFoundryType("sunburst"));
+        Assert.Equal(LightAnimation.None, LightAnimations.FromFoundryType(null));
+        Assert.True(LightAnimations.IsUnmappedFoundryType("sunburst"));
+        Assert.False(LightAnimations.IsUnmappedFoundryType("torch"));
+        Assert.False(LightAnimations.IsUnmappedFoundryType(null));
     }
 
     private static async Task<MapDocument> ImportAsync(InkarnateImportOptions options)

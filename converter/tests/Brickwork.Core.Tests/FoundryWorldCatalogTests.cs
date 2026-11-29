@@ -66,6 +66,7 @@ public class FoundryWorldCatalogTests
         Assert.Equal("scene1", summary.Id);
         Assert.Equal("Town Square", summary.Name);
         Assert.Equal(1, summary.WallCount);
+        Assert.Equal(0, summary.LightCount);
 
         var assembled = catalog.LoadAssembledScene(data, "legacy", "scene1");
         Assert.Equal("Town Square", assembled["name"]!.GetValue<string>());
@@ -98,6 +99,7 @@ public class FoundryWorldCatalogTests
         Assert.Equal("Seed Scene", summary.Name);
         Assert.Equal(1, summary.WallCount);
         Assert.Equal(1, summary.RegionCount);
+        Assert.Equal(1, summary.LightCount);
 
         var map = new FoundryWorldSceneImporter(catalog).ImportScene(data, "ldb-world", "sc01");
         Assert.Equal("Seed Scene", map.Name);
@@ -105,6 +107,14 @@ public class FoundryWorldCatalogTests
         Assert.Single(map.Regions);
         Assert.Equal(RegionType.DifficultTerrain, map.Regions[0].RegionType);
         Assert.Equal(4, map.Regions[0].Points.Count);
+
+        var light = Assert.Single(map.Lights);
+        Assert.Equal("Lantern", light.Name);
+        Assert.Equal("Lantern", light.SourceName);
+        Assert.Equal(new MapPoint(100, 150), light.Position);
+        Assert.Equal(4, light.BrightRadius);
+        Assert.Equal(8, light.DimRadius);
+        Assert.False(string.IsNullOrWhiteSpace(light.FoundryPayloadJson));
     }
 
     [Fact]
@@ -163,13 +173,16 @@ public class FoundryWorldCatalogTests
         using var db = new DB(directory, new Options { CreateIfMissing = true });
         db.Put(
             "!scenes!sc01",
-            """{"_id":"sc01","name":"Seed Scene","width":400,"height":300,"grid":{"size":100},"initialLevel":"defaultLevel0000","walls":["w1","w2"],"regions":["r1"],"levels":["defaultLevel0000","otherLevel"]}""");
+            """{"_id":"sc01","name":"Seed Scene","width":400,"height":300,"grid":{"size":100,"distance":5},"initialLevel":"defaultLevel0000","walls":["w1","w2"],"lights":["l1"],"regions":["r1"],"levels":["defaultLevel0000","otherLevel"]}""");
         db.Put(
             "!scenes.walls!sc01.w1",
             """{"_id":"w1","c":[10,20,30,40],"sight":20,"light":20,"sound":20,"move":20,"door":0,"levels":["defaultLevel0000"]}""");
         db.Put(
             "!scenes.walls!sc01.w2",
             """{"_id":"w2","c":[50,60,70,80],"sight":20,"light":20,"sound":20,"move":20,"door":0,"levels":["otherLevel"]}""");
+        db.Put(
+            "!scenes.lights!sc01.l1",
+            """{"_id":"l1","name":"Lantern","x":100,"y":150,"walls":false,"vision":true,"hidden":false,"levels":["defaultLevel0000"],"config":{"bright":20,"dim":40,"color":"#ffb15c","animation":{"type":"flame","speed":3,"intensity":3}},"flags":{"module":{"custom":true}}}""");
         db.Put(
             "!scenes.regions!sc01.r1",
             """{"_id":"r1","name":"Mud","color":"#cc7428","shapes":[{"type":"rectangle","x":0,"y":0,"width":50,"height":50,"hole":false}],"behaviors":["b1"],"levels":[]}""");

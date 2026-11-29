@@ -17,6 +17,7 @@ public sealed record FoundrySceneListItem(
     string Name,
     int WallCount,
     int RegionCount,
+    int LightCount,
     string FolderPath = "")
 {
     public string Display
@@ -26,7 +27,7 @@ public sealed record FoundrySceneListItem(
             var label = string.IsNullOrWhiteSpace(FolderPath)
                 ? Name
                 : $"{FolderPath} / {Name}";
-            return $"{label}  ·  {WallCount} walls, {RegionCount} regions";
+            return $"{label}  ·  {WallCount} walls, {RegionCount} regions, {LightCount} lights";
         }
     }
 }
@@ -154,6 +155,7 @@ public partial class OpenFoundrySceneViewModel : ObservableObject
                     scene.Name,
                     scene.WallCount,
                     scene.RegionCount,
+                    scene.LightCount,
                     scene.FolderPath));
             }
 

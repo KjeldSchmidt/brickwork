@@ -276,6 +276,7 @@ public sealed class DocumentContentMemento
         target.Animation = source.Animation;
         target.AnimationSpeed = source.AnimationSpeed;
         target.AnimationIntensity = source.AnimationIntensity;
+        target.FoundryPayloadJson = source.FoundryPayloadJson;
     }
 
     private static void CopyLayerInto(MapLayer source, MapLayer target)
@@ -555,5 +556,6 @@ public sealed class DocumentContentMemento
         a.Color == b.Color &&
         a.Animation == b.Animation &&
         a.AnimationSpeed == b.AnimationSpeed &&
-        a.AnimationIntensity == b.AnimationIntensity;
+        a.AnimationIntensity == b.AnimationIntensity &&
+        a.FoundryPayloadJson == b.FoundryPayloadJson;
 }

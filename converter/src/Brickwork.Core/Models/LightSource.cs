@@ -41,6 +41,13 @@ public sealed class LightSource
     /// <summary>Animation intensity, 1 (subtle) to 10 (strong).</summary>
     public int AnimationIntensity { get; set; } = LightAnimations.DefaultIntensity;
 
+    /// <summary>
+    /// Opaque Foundry AmbientLight JSON retained on import so export can preserve
+    /// fields Brickwork does not edit (walls, vision, flags, exotic animation, …).
+    /// Null for lights created in Brickwork / Inkarnate / UVTT.
+    /// </summary>
+    public string? FoundryPayloadJson { get; set; }
+
     public string DisplayName => string.IsNullOrWhiteSpace(Name) ? "Light" : Name;
 
     /// <summary>Key used to group lights of the same kind in the editor.</summary>

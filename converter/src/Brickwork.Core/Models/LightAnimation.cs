@@ -69,6 +69,27 @@ public static class LightAnimations
             _ => null,
         };
 
+    /// <summary>
+    /// Maps a Foundry <c>config.animation.type</c> to Brickwork. Unknown types become
+    /// <see cref="LightAnimation.None"/> (payload may still preserve them on export).
+    /// </summary>
+    public static LightAnimation FromFoundryType(string? type) =>
+        type switch
+        {
+            "torch" => LightAnimation.Torch,
+            "flame" => LightAnimation.Flicker,
+            "pulse" => LightAnimation.Pulse,
+            _ => LightAnimation.None,
+        };
+
+    /// <summary>
+    /// True when <paramref name="type"/> is non-empty and not one of the Brickwork-mapped
+    /// Foundry animation types — export should leave the payload animation alone when the
+    /// light is still <see cref="LightAnimation.None"/>.
+    /// </summary>
+    public static bool IsUnmappedFoundryType(string? type) =>
+        !string.IsNullOrEmpty(type) && FromFoundryType(type) == LightAnimation.None;
+
     public static string DisplayName(LightAnimation animation) =>
         animation switch
         {

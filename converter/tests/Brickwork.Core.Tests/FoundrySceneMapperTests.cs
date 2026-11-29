@@ -49,7 +49,7 @@ public class FoundrySceneMapperTests
         Assert.Equal(3000, map.Scene.Height);
         Assert.Equal(4000, map.Preview!.Width);
         Assert.Equal(3000, map.Preview.Height);
-        Assert.Equal(1, map.Grid.CellSize);
+        Assert.Equal(100, map.Grid.CellSize);
         Assert.Equal(100, map.Grid.PixelsPerCell);
         Assert.Equal(40, map.Grid.Columns);
         Assert.Equal(30, map.Grid.Rows);
@@ -178,6 +178,144 @@ public class FoundrySceneMapperTests
         Assert.Equal(2, map.Walls.Count);
         Assert.Equal(new MapPoint(10, 20), map.Walls[0].Points[0]);
         Assert.Equal(new MapPoint(1, 2), map.Walls[1].Points[0]);
+    }
+
+    [Fact]
+    public void MapFromJson_Lights_MapsOwnedFieldsAndKeepsPayload()
+    {
+        const string json = """
+            {
+              "name": "Lit Hall",
+              "width": 1000,
+              "height": 1000,
+              "padding": 0.25,
+              "shiftX": 0,
+              "shiftY": 0,
+              "grid": { "size": 100, "distance": 5 },
+              "initialLevel": "defaultLevel0000",
+              "levels": ["defaultLevel0000", "otherLevel"],
+              "walls": [],
+              "regions": [],
+              "lights": [
+                {
+                  "_id": "keepMe",
+                  "name": "Sconce",
+                  "x": 1350,
+                  "y": 1400,
+                  "walls": false,
+                  "vision": true,
+                  "hidden": false,
+                  "levels": ["defaultLevel0000"],
+                  "config": {
+                    "bright": 20,
+                    "dim": 40,
+                    "color": "#aabbcc",
+                    "angle": 180,
+                    "animation": { "type": "torch", "speed": 4, "intensity": 5 }
+                  },
+                  "flags": { "module": { "custom": true } }
+                },
+                {
+                  "_id": "otherLevelLight",
+                  "name": "Skip",
+                  "x": 10,
+                  "y": 10,
+                  "levels": ["otherLevel"],
+                  "config": { "bright": 5, "dim": 10, "color": "#ffffff" }
+                },
+                {
+                  "_id": "hiddenExotic",
+                  "name": "Sunburst",
+                  "x": 1300,
+                  "y": 1300,
+                  "hidden": true,
+                  "levels": [],
+                  "config": {
+                    "bright": 10,
+                    "dim": 15,
+                    "color": "#ff0000",
+                    "animation": { "type": "sunburst", "speed": 2, "intensity": 8 }
+                  }
+                }
+              ]
+            }
+            """;
+
+        var map = FoundrySceneMapper.MapFromJson(json);
+
+        // padding 0.25 / grid 100 → sceneX=sceneY=300
+        Assert.Equal(2, map.Lights.Count);
+
+        var sconce = map.Lights.Single(light => light.Name == "Sconce");
+        Assert.Equal(new MapPoint(1050, 1100), sconce.Position);
+        Assert.Equal(4, sconce.BrightRadius);
+        Assert.Equal(8, sconce.DimRadius);
+        Assert.Equal("#aabbcc", sconce.Color);
+        Assert.Equal(LightAnimation.Torch, sconce.Animation);
+        Assert.Equal(4, sconce.AnimationSpeed);
+        Assert.Equal(5, sconce.AnimationIntensity);
+        Assert.True(sconce.IsActive);
+        Assert.Equal("Sconce", sconce.SourceName);
+        Assert.Contains("keepMe", sconce.FoundryPayloadJson, StringComparison.Ordinal);
+        Assert.Contains("\"walls\":false", sconce.FoundryPayloadJson!.Replace(" ", string.Empty), StringComparison.Ordinal);
+
+        var exotic = map.Lights.Single(light => light.Name == "Sunburst");
+        Assert.False(exotic.IsActive);
+        Assert.Equal(LightAnimation.None, exotic.Animation);
+        Assert.Equal(2, exotic.BrightRadius);
+        Assert.Equal(3, exotic.DimRadius);
+        Assert.Equal("Sunburst", exotic.SourceName);
+        Assert.Contains("sunburst", exotic.FoundryPayloadJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MapFromJson_Lights_SplitsKindsByColor()
+    {
+        const string json = """
+            {
+              "name": "Colors",
+              "width": 1000,
+              "height": 1000,
+              "padding": 0,
+              "grid": { "size": 100, "distance": 5 },
+              "walls": [],
+              "regions": [],
+              "lights": [
+                {
+                  "_id": "a",
+                  "name": "Torch",
+                  "x": 100,
+                  "y": 100,
+                  "config": { "bright": 20, "dim": 40, "color": "#ff0000" }
+                },
+                {
+                  "_id": "b",
+                  "name": "Torch",
+                  "x": 200,
+                  "y": 200,
+                  "config": { "bright": 20, "dim": 40, "color": "#00ff00" }
+                },
+                {
+                  "_id": "c",
+                  "name": "Torch",
+                  "x": 300,
+                  "y": 300,
+                  "config": { "bright": 20, "dim": 40, "color": "#ff0000" }
+                }
+              ]
+            }
+            """;
+
+        var map = FoundrySceneMapper.MapFromJson(json);
+
+        Assert.Equal(3, map.Lights.Count);
+        Assert.Equal(
+            new[] { "Torch (#00ff00)", "Torch (#ff0000)" },
+            map.Lights.Select(light => light.SourceName!).Distinct().OrderBy(name => name).ToArray());
+        Assert.All(map.Lights.Where(light => light.Color == "#ff0000"),
+            light => Assert.Equal("Torch (#ff0000)", light.SourceName));
+        Assert.Equal("Torch (#00ff00)", map.Lights.Single(light => light.Color == "#00ff00").SourceName);
+        Assert.All(map.Lights, light => Assert.Equal("Torch", light.Name));
     }
 
     [Fact]

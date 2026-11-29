@@ -94,7 +94,6 @@
                 <TreeView x:Name="LightsTree"
                           ItemsSource="{Binding Kinds}"
                           SelectedItem="{Binding SelectedTreeItem, Mode=TwoWay}"
-                          PointerPressed="OnTreePointerPressed"
                           PointerMoved="OnTreePointerMoved"
                           PointerReleased="OnTreePointerReleased"
                           PointerCaptureLost="OnTreePointerCaptureLost"
@@ -111,7 +110,7 @@
                                     HorizontalAlignment="Stretch"
                                     Background="Transparent"
                                     CornerRadius="4"
-                                    Classes.light-tree-highlight="{Binding IsSelected}"
+                                    Classes.light-tree-highlight="{Binding IsTreeHighlighted}"
                                     Classes.light-kind-drop-target="{Binding IsDropTarget}"
                                     DragDrop.AllowDrop="True"
                                     DragDrop.DragOver="OnKindDragOver"
@@ -122,11 +121,15 @@
                                         <CheckBox IsChecked="{Binding IsActive}"
                                                   IsThreeState="True"
                                                   VerticalAlignment="Center"
-                                                  ToolTip.Tip="Include these lights when exporting" />
+                                                  ToolTip.Tip="Include these lights when exporting"
+                                                  PointerPressed="OnKindCheckBoxPointerPressed" />
                                         <TextBlock Text="{Binding Header}"
                                                    FontWeight="SemiBold"
                                                    VerticalAlignment="Center"
-                                                   IsVisible="{Binding !IsRenaming}" />
+                                                   IsVisible="{Binding !IsRenaming}"
+                                                   Cursor="Hand"
+                                                   PointerPressed="OnKindNamePointerPressed"
+                                                   DoubleTapped="OnKindNameDoubleTapped" />
                                         <TextBox Classes="light-tree-rename"
                                                  Text="{Binding RenameText, Mode=TwoWay}"
                                                  MinWidth="120"
@@ -302,7 +305,7 @@
                                     HorizontalAlignment="Stretch"
                                     Background="Transparent"
                                     CornerRadius="4"
-                                    Classes.light-tree-highlight="{Binding IsSelected}"
+                                    Classes.light-tree-highlight="{Binding IsTreeHighlighted}"
                                     DragDrop.AllowDrop="True"
                                     DragDrop.DragOver="OnLightDragOver"
                                     DragDrop.DragLeave="OnLightDragLeave"

@@ -81,8 +81,8 @@ public static class FoundrySceneMapper
             FoundryMapsDirectory = context.FoundryMapsDirectory,
             Grid = new GridInfo
             {
-                // One scene unit = one pixel; grid.size is pixels-per-cell on the preview.
-                CellSize = 1,
+                // Scene coords are pixels; CellSize is scene units per grid square (for light radii).
+                CellSize = gridSize,
                 PixelsPerCell = gridSize,
                 Columns = columns,
                 Rows = rows,
@@ -148,9 +148,174 @@ public static class FoundrySceneMapper
             }
         }
 
+        var gridDistance = ReadGridDistance(root);
+        if (root.TryGetProperty("lights", out var lightsEl) && lightsEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var lightEl in lightsEl.EnumerateArray())
+            {
+                if (lightEl.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                if (!FoundrySceneDimensions.BelongsToDefaultLevel(lightEl, defaultLevelId))
+                {
+                    continue;
+                }
+
+                var light = TryMapLight(lightEl, defaultLayer.Id, origin, gridDistance, ref entityId);
+                if (light is not null)
+                {
+                    map.Lights.Add(light);
+                }
+            }
+        }
+
+        AssignLightKindNames(map.Lights);
         ApplyBackground(map, root, context);
         return map;
     }
+
+    /// <summary>
+    /// Sets <see cref="LightSource.SourceName"/> so same-named lights with different colors
+    /// become separate kinds in the editor.
+    /// </summary>
+    private static void AssignLightKindNames(IList<LightSource> lights)
+    {
+        foreach (var group in lights.GroupBy(
+                     light => light.DisplayName.Trim(),
+                     StringComparer.OrdinalIgnoreCase))
+        {
+            var colors = group
+                .Select(light => LightColors.Normalize(light.Color))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (colors.Count <= 1)
+            {
+                foreach (var light in group)
+                {
+                    light.SourceName = group.Key;
+                }
+
+                continue;
+            }
+
+            foreach (var light in group)
+            {
+                var color = LightColors.Normalize(light.Color);
+                light.SourceName = $"{group.Key} ({color})";
+            }
+        }
+    }
+
+    private static LightSource? TryMapLight(
+        JsonElement lightEl,
+        string layerId,
+        FoundrySceneOrigin origin,
+        double gridDistance,
+        ref int entityId)
+    {
+        if (!TryGetDouble(lightEl, "x", out var x) ||
+            !TryGetDouble(lightEl, "y", out var y))
+        {
+            return null;
+        }
+
+        x -= origin.SceneX;
+        y -= origin.SceneY;
+
+        var bright = 0d;
+        var dim = 0d;
+        string? color = null;
+        string? animationType = null;
+        var animationSpeed = LightAnimations.DefaultSpeed;
+        var animationIntensity = LightAnimations.DefaultIntensity;
+
+        if (lightEl.TryGetProperty("config", out var config) &&
+            config.ValueKind == JsonValueKind.Object)
+        {
+            if (TryGetDouble(config, "bright", out var brightDistance))
+            {
+                bright = DistanceToSquares(brightDistance, gridDistance);
+            }
+
+            if (TryGetDouble(config, "dim", out var dimDistance))
+            {
+                dim = DistanceToSquares(dimDistance, gridDistance);
+            }
+
+            if (config.TryGetProperty("color", out var colorEl) &&
+                colorEl.ValueKind == JsonValueKind.String)
+            {
+                color = colorEl.GetString();
+            }
+
+            if (config.TryGetProperty("animation", out var animation) &&
+                animation.ValueKind == JsonValueKind.Object)
+            {
+                if (animation.TryGetProperty("type", out var typeEl) &&
+                    typeEl.ValueKind == JsonValueKind.String)
+                {
+                    animationType = typeEl.GetString();
+                }
+
+                if (animation.TryGetProperty("speed", out var speedEl) &&
+                    speedEl.ValueKind == JsonValueKind.Number &&
+                    speedEl.TryGetInt32(out var speed))
+                {
+                    animationSpeed = Math.Clamp(speed, 1, 10);
+                }
+
+                if (animation.TryGetProperty("intensity", out var intensityEl) &&
+                    intensityEl.ValueKind == JsonValueKind.Number &&
+                    intensityEl.TryGetInt32(out var intensity))
+                {
+                    animationIntensity = Math.Clamp(intensity, 1, 10);
+                }
+            }
+        }
+
+        var hidden = lightEl.TryGetProperty("hidden", out var hiddenEl) &&
+                     hiddenEl.ValueKind == JsonValueKind.True;
+        var name = lightEl.TryGetProperty("name", out var nameEl) &&
+                   nameEl.ValueKind == JsonValueKind.String
+            ? nameEl.GetString()
+            : null;
+
+        var id = entityId++;
+        return new LightSource
+        {
+            EntityId = id,
+            Name = string.IsNullOrWhiteSpace(name) ? $"Light {id}" : name,
+            LayerId = layerId,
+            IsActive = !hidden,
+            Position = new MapPoint(x, y),
+            BrightRadius = bright,
+            DimRadius = Math.Max(bright, dim),
+            Color = LightColors.Normalize(color),
+            Animation = LightAnimations.FromFoundryType(animationType),
+            AnimationSpeed = animationSpeed,
+            AnimationIntensity = animationIntensity,
+            FoundryPayloadJson = lightEl.GetRawText(),
+        };
+    }
+
+    private static double ReadGridDistance(JsonElement root)
+    {
+        if (root.TryGetProperty("grid", out var gridEl) &&
+            gridEl.ValueKind == JsonValueKind.Object &&
+            TryGetDouble(gridEl, "distance", out var distance) &&
+            distance > 0)
+        {
+            return distance;
+        }
+
+        return 5d;
+    }
+
+    private static double DistanceToSquares(double distance, double gridDistance) =>
+        gridDistance > 0 ? distance / gridDistance : distance;
 
     private static Wall? TryMapWall(
         JsonElement wallEl,

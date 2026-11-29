@@ -41,6 +41,7 @@ public partial class LightsToolViewModel : Tool
                 _emptyKindDrafts.Clear();
                 _selectionAnchorEntityId = null;
                 Rebuild(clearSelection: true);
+                _session.ActiveLightKindName = Kinds.FirstOrDefault(kind => kind.Lights.Count > 0)?.Name;
             }
 
             if (args.PropertyName is nameof(EditorSession.ContentRevision) && !_session.IsGestureActive)
@@ -132,7 +133,11 @@ public partial class LightsToolViewModel : Tool
         TreeRevision++;
     }
 
-    public void SelectKind(LightKindViewModel kind)
+    /// <summary>
+    /// Makes <paramref name="kind"/> the placement target and selects its members for
+    /// highlighting without focusing a child light (which would force-expand instances).
+    /// </summary>
+    public void ActivateKind(LightKindViewModel kind)
     {
         _session.ActiveMapTool = MapToolKind.LightEditing;
         SetActiveKind(kind.Name);
@@ -141,15 +146,14 @@ public partial class LightsToolViewModel : Tool
         {
             _session.ClearLightSelection();
             _selectionAnchorEntityId = null;
-            FocusTreeItem(kind);
-            RefreshHighlights();
-            TreeRevision++;
-            return;
+        }
+        else
+        {
+            _session.SetLightSelection(ids, ids[0]);
+            _selectionAnchorEntityId = ids[0];
         }
 
-        _session.SetLightSelection(ids, ids[0]);
-        _selectionAnchorEntityId = ids[0];
-        FocusTreeItem(kind.Children.FirstOrDefault() ?? (object)kind);
+        FocusTreeItem(kind);
         RefreshHighlights();
         TreeRevision++;
     }
@@ -848,7 +852,7 @@ public partial class LightKindViewModel : ObservableObject
 
     public string Header => $"{Name} ({Lights.Count})";
 
-    public bool IsSelected =>
+    public bool IsTreeHighlighted =>
         Lights.Count > 0
             ? Lights.All(light => _session.SelectedLightEntityIds.Contains(light.EntityId))
             : string.Equals(_session.ActiveLightKindName, Name, StringComparison.OrdinalIgnoreCase);
@@ -899,7 +903,7 @@ public partial class LightKindViewModel : ObservableObject
 
     public void RefreshDropHighlight() => OnPropertyChanged(nameof(IsDropTarget));
 
-    public void RefreshHighlightState() => OnPropertyChanged(nameof(IsSelected));
+    public void RefreshHighlightState() => OnPropertyChanged(nameof(IsTreeHighlighted));
 
     public bool? IsActive
     {
@@ -913,10 +917,19 @@ public partial class LightKindViewModel : ObservableObject
                 return;
             }
 
-            var enabled = value ?? true;
+            // Three-state CheckBox cycles true → null → false. When all are on, a click
+            // sends null (indeterminate); treat that as "turn all off", matching walls.
+            var enabled = ResolveCascadeTarget(value, IsActive);
             Apply(enabled ? "Enable lights" : "Disable lights", light => light.IsActive = enabled);
         }
     }
+
+    /// <summary>
+    /// Maps a three-state checkbox write to an all-on / all-off target.
+    /// <c>null</c> means "leave indeterminate" from the control; flip away from fully on.
+    /// </summary>
+    private static bool ResolveCascadeTarget(bool? requested, bool? current) =>
+        requested ?? current != true;
 
     public decimal? BrightRadius
     {
@@ -1164,7 +1177,7 @@ public partial class LightItemViewModel : ObservableObject
         ? $"#{Number}"
         : $"#{Number} {Light.DisplayName}";
 
-    public bool IsSelected => _session.SelectedLightEntityIds.Contains(Light.EntityId);
+    public bool IsTreeHighlighted => _session.SelectedLightEntityIds.Contains(Light.EntityId);
 
     public bool IsActive
     {
@@ -1209,5 +1222,5 @@ public partial class LightItemViewModel : ObservableObject
         RefreshHighlightState();
     }
 
-    public void RefreshHighlightState() => OnPropertyChanged(nameof(IsSelected));
+    public void RefreshHighlightState() => OnPropertyChanged(nameof(IsTreeHighlighted));
 }

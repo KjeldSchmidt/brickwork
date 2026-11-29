@@ -46,6 +46,22 @@ internal static class FoundrySceneBuilder
             .ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Builds Foundry AmbientLight JSON: merges Brickwork-owned fields onto a preserved
+    /// payload when present; otherwise emits the default template.
+    /// </summary>
+    internal static JsonObject ToLightJson(FoundryLight light, double gridDistance)
+    {
+        if (!string.IsNullOrWhiteSpace(light.PayloadJson) &&
+            TryParseLightPayload(light.PayloadJson, out var payload))
+        {
+            OverlayLightFields(payload, light, gridDistance);
+            return payload;
+        }
+
+        return CreateTemplateLightJson(light, gridDistance);
+    }
+
     private static JsonObject LoadTemplate()
     {
         using var stream = typeof(FoundrySceneBuilder).Assembly
@@ -82,7 +98,7 @@ internal static class FoundrySceneBuilder
         };
     }
 
-    private static JsonObject ToLightJson(FoundryLight light, double gridDistance) =>
+    private static JsonObject CreateTemplateLightJson(FoundryLight light, double gridDistance) =>
         new()
         {
             ["_id"] = FoundryIdGenerator.Create(),
@@ -121,9 +137,84 @@ internal static class FoundrySceneBuilder
                     ["max"] = 1,
                 },
             },
-            ["hidden"] = false,
+            ["hidden"] = light.Hidden,
             ["flags"] = new JsonObject(),
         };
+
+    private static bool TryParseLightPayload(string payloadJson, out JsonObject payload)
+    {
+        try
+        {
+            var node = JsonNode.Parse(payloadJson);
+            if (node is JsonObject obj)
+            {
+                payload = obj;
+                return true;
+            }
+        }
+        catch (JsonException)
+        {
+            // Fall through to template path.
+        }
+
+        payload = null!;
+        return false;
+    }
+
+    private static void OverlayLightFields(JsonObject payload, FoundryLight light, double gridDistance)
+    {
+        payload["x"] = light.X;
+        payload["y"] = light.Y;
+        payload["hidden"] = light.Hidden;
+
+        if (payload["config"] is not JsonObject config)
+        {
+            config = new JsonObject();
+            payload["config"] = config;
+        }
+
+        config["bright"] = light.BrightSquares * gridDistance;
+        config["dim"] = light.DimSquares * gridDistance;
+        config["color"] = light.Color;
+
+        OverlayAnimation(config, light);
+    }
+
+    private static void OverlayAnimation(JsonObject config, FoundryLight light)
+    {
+        if (config["animation"] is not JsonObject animation)
+        {
+            animation = new JsonObject();
+            config["animation"] = animation;
+        }
+
+        if (light.Animation != LightAnimation.None)
+        {
+            animation["type"] = light.AnimationType;
+            animation["speed"] = light.AnimationSpeed;
+            animation["intensity"] = light.AnimationIntensity;
+            return;
+        }
+
+        string? payloadType = null;
+        if (animation["type"] is JsonValue typeValue &&
+            typeValue.GetValueKind() == JsonValueKind.String)
+        {
+            payloadType = typeValue.GetValue<string>();
+        }
+
+        if (LightAnimations.IsUnmappedFoundryType(payloadType))
+        {
+            // Keep exotic Foundry animation; still refresh speed/intensity from Brickwork.
+            animation["speed"] = light.AnimationSpeed;
+            animation["intensity"] = light.AnimationIntensity;
+            return;
+        }
+
+        animation["type"] = null;
+        animation["speed"] = light.AnimationSpeed;
+        animation["intensity"] = light.AnimationIntensity;
+    }
 
     private static JsonObject ToRegionJson(FoundryRegion region)
     {

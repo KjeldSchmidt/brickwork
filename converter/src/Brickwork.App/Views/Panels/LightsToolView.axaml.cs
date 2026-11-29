@@ -30,11 +30,48 @@ public partial class LightsToolView : UserControl
             handledEventsToo: true);
     }
 
+    private void OnKindNamePointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed &&
+            TryGetKind(sender, out var kind) &&
+            DataContext is LightsToolViewModel viewModel)
+        {
+            viewModel.ActivateKind(kind);
+            e.Handled = true;
+        }
+    }
+
+    private void OnKindNameDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (DataContext is not LightsToolViewModel viewModel ||
+            !TryGetKind(sender, out var kind))
+        {
+            return;
+        }
+
+        viewModel.BeginRename(kind);
+        ScheduleFocusRenameBox();
+        e.Handled = true;
+    }
+
+    private void OnKindCheckBoxPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed &&
+            TryGetKind(sender, out var kind) &&
+            DataContext is LightsToolViewModel viewModel)
+        {
+            // Do not mark Handled — the checkbox must still toggle export.
+            viewModel.ActivateKind(kind);
+        }
+    }
+
     private void OnSettingsHeaderPointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed &&
-            sender is Control { DataContext: LightKindViewModel kind })
+            TryGetKind(sender, out var kind) &&
+            DataContext is LightsToolViewModel viewModel)
         {
+            viewModel.ActivateKind(kind);
             kind.IsSettingsExpanded = !kind.IsSettingsExpanded;
             e.Handled = true;
         }
@@ -43,8 +80,10 @@ public partial class LightsToolView : UserControl
     private void OnInstancesHeaderPointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed &&
-            sender is Control { DataContext: LightKindViewModel kind })
+            TryGetKind(sender, out var kind) &&
+            DataContext is LightsToolViewModel viewModel)
         {
+            viewModel.ActivateKind(kind);
             kind.IsInstancesExpanded = !kind.IsInstancesExpanded;
             e.Handled = true;
         }
@@ -156,33 +195,6 @@ public partial class LightsToolView : UserControl
         ClearPressState();
     }
 
-    private void OnTreePointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (DataContext is not LightsToolViewModel viewModel)
-        {
-            return;
-        }
-
-        var point = e.GetCurrentPoint(LightsTree);
-        if (!point.Properties.IsLeftButtonPressed || IsEditorInteraction(e.Source))
-        {
-            return;
-        }
-
-        var treeItem = ResolveTreeViewItem(LightsTree, e.GetPosition(LightsTree));
-        if (treeItem?.DataContext is LightItemViewModel)
-        {
-            // Selection deferred to release so a drag can cancel the click.
-            return;
-        }
-
-        if (treeItem?.DataContext is LightKindViewModel kind)
-        {
-            viewModel.SelectKind(kind);
-            e.Handled = true;
-        }
-    }
-
     private void OnTreePointerCaptureLost(object? sender, PointerCaptureLostEventArgs e) => ClearPressState();
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
@@ -216,13 +228,14 @@ public partial class LightsToolView : UserControl
             return;
         }
 
+        // Kind rename is owned by the name TextBlock handler; only rename light instances here.
         var treeItem = ResolveTreeViewItem(LightsTree, e.GetPosition(LightsTree));
-        if (!viewModel.CanRename(treeItem?.DataContext))
+        if (treeItem?.DataContext is not LightItemViewModel light)
         {
             return;
         }
 
-        viewModel.BeginRename(treeItem!.DataContext);
+        viewModel.BeginRename(light);
         ScheduleFocusRenameBox();
         e.Handled = true;
     }
@@ -347,6 +360,18 @@ public partial class LightsToolView : UserControl
         viewModel.MoveLightsToKind(ids, light.Kind);
         ClearDropTarget();
         e.Handled = true;
+    }
+
+    private static bool TryGetKind(object? sender, out LightKindViewModel kind)
+    {
+        kind = null!;
+        if (sender is Control { DataContext: LightKindViewModel kindVm })
+        {
+            kind = kindVm;
+            return true;
+        }
+
+        return false;
     }
 
     private static bool TryResolveDropKind(object? sender, out LightKindViewModel kind)

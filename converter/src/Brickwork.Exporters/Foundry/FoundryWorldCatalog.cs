@@ -12,6 +12,7 @@ public sealed record FoundrySceneSummary(
     string Name,
     int WallCount,
     int RegionCount,
+    int LightCount,
     string? FolderId = null,
     string FolderPath = "",
     int Sort = 0);
@@ -107,8 +108,8 @@ public sealed class FoundryWorldCatalog
     }
 
     /// <summary>
-    /// Loads a scene document with walls, regions (including behaviors), and levels fully embedded
-    /// for mapping.
+    /// Loads a scene document with walls, lights, regions (including behaviors), and levels fully
+    /// embedded for mapping.
     /// </summary>
     public JsonObject LoadAssembledScene(string dataRoot, string worldId, string sceneId)
     {
@@ -173,6 +174,10 @@ public sealed class FoundryWorldCatalog
                     entries,
                     $"!scenes.regions!{id}.",
                     defaultLevelId);
+                var lightCount = CountNestedOnDefaultLevel(
+                    entries,
+                    $"!scenes.lights!{id}.",
+                    defaultLevelId);
 
                 // Embedded / NeDB-style arrays on the scene document (no nested LevelDB docs).
                 if (wallCount == 0)
@@ -183,6 +188,11 @@ public sealed class FoundryWorldCatalog
                 if (regionCount == 0)
                 {
                     regionCount = CountArrayOnDefaultLevel(root, "regions", defaultLevelId);
+                }
+
+                if (lightCount == 0)
+                {
+                    lightCount = CountArrayOnDefaultLevel(root, "lights", defaultLevelId);
                 }
 
                 var folderId = ReadNullableString(root, "folder");
@@ -196,6 +206,7 @@ public sealed class FoundryWorldCatalog
                     string.IsNullOrWhiteSpace(name) ? id : name!,
                     wallCount,
                     regionCount,
+                    lightCount,
                     folderId,
                     folderPath,
                     sort));
@@ -250,6 +261,7 @@ public sealed class FoundryWorldCatalog
                     string.IsNullOrWhiteSpace(name) ? id : name!,
                     CountArrayOnDefaultLevel(root, "walls", defaultLevelId),
                     CountArrayOnDefaultLevel(root, "regions", defaultLevelId),
+                    CountArrayOnDefaultLevel(root, "lights", defaultLevelId),
                     folderId,
                     folderPath,
                     sort));
@@ -460,11 +472,13 @@ public sealed class FoundryWorldCatalog
             ?? throw new InvalidOperationException($"Scene '{sceneId}' JSON could not be parsed.");
 
         var wallsById = LoadNestedDocuments(store, $"!scenes.walls!{sceneId}.");
+        var lightsById = LoadNestedDocuments(store, $"!scenes.lights!{sceneId}.");
         var regionsById = LoadNestedDocuments(store, $"!scenes.regions!{sceneId}.");
         var levelsById = LoadNestedDocuments(store, $"!scenes.levels!{sceneId}.");
         var behaviors = LoadBehaviorDocuments(store, sceneId);
 
         scene["walls"] = ResolveEmbeddedArray(scene["walls"], wallsById);
+        scene["lights"] = ResolveEmbeddedArray(scene["lights"], lightsById);
         scene["levels"] = ResolveEmbeddedArray(scene["levels"], levelsById);
 
         var regionArray = new JsonArray();
