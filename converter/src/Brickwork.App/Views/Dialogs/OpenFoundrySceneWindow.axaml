@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:iconPacks="https://github.com/MahApps/IconPacks.Avalonia"
         xmlns:vm="using:Brickwork.App.ViewModels"
         x:Class="Brickwork.App.Views.Dialogs.OpenFoundrySceneWindow"
         x:DataType="vm:OpenFoundrySceneViewModel"
@@ -10,6 +11,12 @@
         MinHeight="360"
         WindowStartupLocation="CenterOwner"
         CanResize="True">
+    <Window.Styles>
+        <Style Selector="ListBox.scene-list ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="4,4" />
+        </Style>
+    </Window.Styles>
     <DockPanel Margin="16" LastChildFill="True">
         <StackPanel DockPanel.Dock="Bottom"
                     Orientation="Horizontal"
@@ -52,17 +59,89 @@
                         MinWidth="80" />
             </Grid>
 
-            <TextBlock Text="Scene" FontWeight="SemiBold" />
-            <ListBox ItemsSource="{Binding Scenes}"
-                     SelectedItem="{Binding SelectedScene}"
-                     MinHeight="180"
-                     MaxHeight="260">
-                <ListBox.ItemTemplate>
-                    <DataTemplate x:DataType="vm:FoundrySceneListItem">
-                        <TextBlock Text="{Binding Display}" TextWrapping="NoWrap" />
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
+            <StackPanel Spacing="4">
+                <TextBox Text="{Binding SceneFilter}"
+                         Watermark="Filter scenes…"
+                         MinHeight="28" />
+
+                <Grid ColumnDefinitions="*,44,44,44"
+                      Margin="4,0">
+                    <TextBlock Text="Scene"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center" />
+                    <Border Grid.Column="1"
+                            Background="Transparent"
+                            ToolTip.Tip="Number Of Walls">
+                        <iconPacks:PackIconFontAwesome6 Width="14"
+                                                        Height="14"
+                                                        Kind="DungeonSolid"
+                                                        HorizontalAlignment="Center"
+                                                        VerticalAlignment="Center"
+                                                        Opacity="0.75" />
+                    </Border>
+                    <Border Grid.Column="2"
+                            Background="Transparent"
+                            ToolTip.Tip="Number Of Regions">
+                        <iconPacks:PackIconFontAwesome6 Width="14"
+                                                        Height="14"
+                                                        Kind="HillRockslideSolid"
+                                                        HorizontalAlignment="Center"
+                                                        VerticalAlignment="Center"
+                                                        Opacity="0.75" />
+                    </Border>
+                    <Border Grid.Column="3"
+                            Background="Transparent"
+                            ToolTip.Tip="Number Of Lights">
+                        <iconPacks:PackIconFontAwesome6 Width="14"
+                                                        Height="14"
+                                                        Kind="LightbulbSolid"
+                                                        HorizontalAlignment="Center"
+                                                        VerticalAlignment="Center"
+                                                        Opacity="0.75" />
+                    </Border>
+                </Grid>
+
+                <ListBox Classes="scene-list"
+                         ItemsSource="{Binding Scenes}"
+                         SelectedItem="{Binding SelectedScene}"
+                         MinHeight="180"
+                         MaxHeight="260"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:FoundrySceneListItem">
+                            <Grid ColumnDefinitions="*,44,44,44">
+                                <TextBlock Text="{Binding Display}"
+                                           TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center" />
+                                <Border Grid.Column="1"
+                                        Background="Transparent"
+                                        ToolTip.Tip="Number Of Walls">
+                                    <TextBlock Text="{Binding WallCountDisplay}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"
+                                               Opacity="0.85" />
+                                </Border>
+                                <Border Grid.Column="2"
+                                        Background="Transparent"
+                                        ToolTip.Tip="Number Of Regions">
+                                    <TextBlock Text="{Binding RegionCountDisplay}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"
+                                               Opacity="0.85" />
+                                </Border>
+                                <Border Grid.Column="3"
+                                        Background="Transparent"
+                                        ToolTip.Tip="Number Of Lights">
+                                    <TextBlock Text="{Binding LightCountDisplay}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"
+                                               Opacity="0.85" />
+                                </Border>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </StackPanel>
 
             <TextBlock Text="{Binding StatusMessage}"
                        TextWrapping="Wrap"
