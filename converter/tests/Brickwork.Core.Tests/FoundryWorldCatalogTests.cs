@@ -131,7 +131,7 @@ public class FoundryWorldCatalogTests
             Path.Combine(data, "worlds", "folder-world", "world.json"),
             """{"id":"folder-world","title":"Folder World"}""");
 
-        using (var folders = new DB(foldersDb, new Options { CreateIfMissing = true }))
+        using (var folders = new DB(new Options { CreateIfMissing = true }, foldersDb))
         {
             folders.Put(
                 "!folders!rootFolder",
@@ -144,7 +144,7 @@ public class FoundryWorldCatalogTests
                 """{"_id":"actorFolder","name":"NPCs","type":"Actor","folder":null,"sort":0}""");
         }
 
-        using (var scenes = new DB(scenesDb, new Options { CreateIfMissing = true }))
+        using (var scenes = new DB(new Options { CreateIfMissing = true }, scenesDb))
         {
             scenes.Put(
                 "!scenes!rootScene",
@@ -170,7 +170,7 @@ public class FoundryWorldCatalogTests
 
     private static void SeedLevelDb(string directory)
     {
-        using var db = new DB(directory, new Options { CreateIfMissing = true });
+        using var db = new DB(new Options { CreateIfMissing = true }, directory);
         db.Put(
             "!scenes!sc01",
             """{"_id":"sc01","name":"Seed Scene","width":400,"height":300,"grid":{"size":100,"distance":5},"initialLevel":"defaultLevel0000","walls":["w1","w2"],"lights":["l1"],"regions":["r1"],"levels":["defaultLevel0000","otherLevel"]}""");

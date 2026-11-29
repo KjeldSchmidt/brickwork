@@ -1,4 +1,3 @@
-using System.Text;
 using LevelDB;
 
 namespace Brickwork.Exporters.Foundry;
@@ -39,7 +38,7 @@ public sealed class FoundryLevelDbStore : IDisposable
 
         try
         {
-            var db = new DB(directory, new Options { CreateIfMissing = false });
+            var db = new DB(new Options { CreateIfMissing = false }, directory);
             return new FoundryLevelDbStore(db);
         }
         catch (Exception ex) when (IsLikelyLockFailure(ex))
@@ -71,13 +70,11 @@ public sealed class FoundryLevelDbStore : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         using var iterator = _db.CreateIterator();
-        iterator.SeekToFirst();
-        while (iterator.Valid())
+        for (iterator.SeekToFirst(); iterator.IsValid(); iterator.Next())
         {
-            var key = iterator.StringKey() ?? Encoding.UTF8.GetString(iterator.Key() ?? []);
-            var value = iterator.StringValue() ?? Encoding.UTF8.GetString(iterator.Value() ?? []);
-            yield return new KeyValuePair<string, string>(key, value);
-            iterator.Next();
+            yield return new KeyValuePair<string, string>(
+                iterator.KeyAsString(),
+                iterator.ValueAsString());
         }
     }
 
